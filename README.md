@@ -1,1 +1,108 @@
-# FlowTrace_MomoTechDay
+# MoMo FlowTrace AI
+
+Ứng dụng web giúp cửa hàng nhỏ **đối soát đơn hàng với giao dịch chuyển khoản**, phát hiện sai lệch (thiếu tiền, chuyển trùng, sai số tiền, giao dịch lạ) và **dùng AI giải thích** các trường hợp cần kiểm tra.
+
+> Trạng thái: phần giao diện (Người 2) đã xong. Phần thuật toán đang dùng **bản tạm** (`engine/_tam_thoi.py`) cho tới khi Người 1 nộp `engine/core.py`.
+
+---
+
+## 1. Chạy trên máy
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate   |   macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Trình duyệt sẽ tự mở http://localhost:8501.
+
+## 2. Đưa lên mạng (Streamlit Community Cloud, miễn phí)
+
+1. Đưa toàn bộ thư mục này lên một repo GitHub. `app.py` phải nằm ở thư mục gốc của repo, hoặc bạn ghi đúng đường dẫn ở bước 3.
+2. Vào https://share.streamlit.io, đăng nhập bằng GitHub, rồi bấm **Create app** → **Deploy a public app from GitHub**.
+3. Chọn repo và nhánh `main`. Ô **Main file path** điền `app.py`. Có thể đặt **App URL** dễ nhớ, ví dụ `momo-flowtrace`.
+4. Bấm **Deploy**. Sau khoảng 2–3 phút sẽ có link dạng `https://momo-flowtrace.streamlit.app`.
+5. Mỗi lần push code mới lên `main`, app tự cập nhật.
+
+Lưu ý: app miễn phí sẽ "ngủ" nếu vài ngày không ai mở. Trước giờ chấm, bạn mở link trước và bấm **"Yes, get this app back up"** nếu thấy nút này.
+
+Nếu Người 1 dùng LLM cho Copilot: vào app → **Settings → Secrets** và thêm khóa, ví dụ `LLM_API_KEY = "..."`. **Không** đưa khóa lên GitHub.
+
+---
+
+## 3. Hướng dẫn sử dụng (dành cho ban giám khảo)
+
+| Bước | Trang | Làm gì |
+| --- | --- | --- |
+| 1 | **Dữ liệu** | Bấm **Dùng dữ liệu mẫu**, hoặc tải 2 file của bạn (đơn hàng + giao dịch, Excel/CSV) rồi bấm **Phân tích dữ liệu đã tải**. Có thể tải file mẫu về để xem định dạng. |
+| 2 | **Tổng quan** | Xem số đơn khớp, số trường hợp cần xử lý, tiền chưa thu, biểu đồ trạng thái, dòng tiền theo giờ và danh sách việc cần xử lý trước. |
+| 3 | **Đối soát** | Lọc theo trạng thái, tìm theo mã đơn/mã GD. **Bấm vào một dòng** để xem đơn hàng và giao dịch cạnh nhau, lý do, độ tin cậy, chênh lệch. |
+| 4 | **AI Analysis** | Tab *Cảnh báo bất thường*: kéo ngưỡng, xem điểm bất thường, lý do và đề xuất kiểm tra. Tab *AI Copilot*: hỏi bằng tiếng Việt về dữ liệu. |
+| 5 | **Báo cáo** | Tải báo cáo Excel (4 sheet: Tóm tắt, Đối soát, Bất thường AI, Cần xử lý) hoặc CSV. |
+
+**Minh bạch dữ liệu:** thanh bên trái luôn ghi rõ đang dùng **dữ liệu mẫu (mô phỏng)** hay **dữ liệu người dùng tải lên** (kèm tên file). Báo cáo xuất ra cũng ghi nguồn dữ liệu.
+
+**Định dạng file:**
+
+| File | Cột bắt buộc | Cột tùy chọn |
+| --- | --- | --- |
+| Đơn hàng | Mã đơn, Thời gian đặt, Số tiền | Khách hàng, Ghi chú |
+| Giao dịch | Mã GD, Thời gian, Số tiền, Nội dung CK | Người chuyển, Kênh |
+
+Tên cột có thể viết tiếng Việt có dấu, không dấu hoặc tiếng Anh (`order_id`, `amount`...). Số tiền có thể có chữ "đ" hoặc dấu chấm, ví dụ `120.000đ`. Ngày có thể viết dạng `20/11/2026 14:05`.
+
+**Dữ liệu mẫu** mô phỏng 1 ngày bán hàng (60 đơn), có cài sẵn các lỗi:
+- 4 đơn chưa thanh toán;
+- 3 đơn chuyển thiếu hoặc thừa tiền;
+- 2 khách chuyển 2 lần;
+- 2 giao dịch nội dung không ghi mã đơn;
+- 1 giao dịch ghi mã đơn bị tách ("DH 1031");
+- 1 khoản 4,8 triệu lúc 3 giờ sáng;
+- 1 khoản "trả nợ" không liên quan.
+
+---
+
+## 4. Cấu trúc code
+
+```
+app.py                  điều hướng, thanh bên (nguồn dữ liệu)
+views/
+  overview.py           Tổng quan: chỉ số, biểu đồ, việc cần xử lý
+  data.py               Dữ liệu: upload 2 file, dữ liệu mẫu, xem trước, cảnh báo chất lượng
+  recon.py              Đối soát: bảng kết quả, bộ lọc, chi tiết từng dòng
+  ai.py                 AI Analysis: cảnh báo bất thường + AI Copilot
+  report.py             Báo cáo: xuất Excel / CSV
+ui/
+  state.py              lưu dữ liệu trong phiên, chạy pipeline (có cache)
+  fmt.py                định dạng tiền, ngày, nhãn trạng thái
+engine/                 ← PHẦN CỦA NGƯỜI 1
+  __init__.py           HỢP ĐỒNG hàm giữa giao diện và thuật toán (đọc kỹ)
+  _tam_thoi.py          bản tạm để giao diện chạy được
+  core.py               (Người 1 tạo) bản thật
+.streamlit/config.toml  màu giao diện (hồng MoMo), giới hạn upload 20 MB
+```
+
+## 5. Bàn giao cho Người 1 (Python/AI)
+
+1. Đọc `engine/__init__.py`: file này mô tả đủ tên hàm, tham số và **tên cột trả về** mà giao diện đang dùng.
+2. Tạo `engine/core.py` có đủ 7 hàm: `read_table`, `normalize_orders`, `normalize_transactions`, `reconcile`, `detect_anomalies`, `copilot`, `make_sample`. Khi file này tồn tại, app **tự chuyển sang dùng bản của bạn** và thanh bên sẽ không còn dòng "Đang dùng thuật toán tạm".
+3. Trạng thái đối soát phải dùng đúng 6 mã: `KHOP`, `SAI_TIEN`, `THIEU_GD`, `TRUNG`, `KHONG_RO_DON`, `CAN_KIEM_TRA`.
+4. Nếu cần thư viện mới (`rapidfuzz`, `scikit-learn`...), thêm vào `requirements.txt`.
+5. Muốn biết code của bạn đã khớp với giao diện chưa, chạy `streamlit run app.py` rồi mở lần lượt 5 trang. Nếu hàm trả sai cột, trang sẽ hiện thông báo lỗi đỏ ghi rõ tên lỗi.
+
+---
+
+## 6. Kịch bản video demo (khoảng 2 phút 30 giây)
+
+| Thời gian | Màn hình | Lời thoại gợi ý |
+| --- | --- | --- |
+| 0:00–0:15 | Trang Dữ liệu | "Cuối ngày, chủ quán phải dò từng giao dịch chuyển khoản với từng đơn. FlowTrace làm việc đó trong vài giây." |
+| 0:15–0:35 | Tải 2 file mẫu → Phân tích | "Chỉ cần tải file đơn hàng và file sao kê. Hệ thống tự nhận diện cột và chuẩn hóa số tiền, ngày giờ." |
+| 0:35–1:00 | Tổng quan | "60 đơn, 50 đơn khớp. 14 trường hợp cần xử lý. 289 nghìn đồng chưa thu, lệch 20 nghìn đồng." |
+| 1:00–1:30 | Đối soát → lọc *Sai số tiền* → bấm 1 dòng | "Đơn DH1010 khách chuyển thiếu 5 nghìn. Đơn hàng và giao dịch nằm cạnh nhau, có lý do và độ tin cậy ghép cặp." |
+| 1:30–1:55 | AI Analysis → Cảnh báo | "AI chấm điểm từng giao dịch. Khoản 4,8 triệu lúc 3 giờ sáng không gắn với đơn nào bị đánh dấu mức Cao, kèm lý do và việc nên làm." |
+| 1:55–2:15 | AI Copilot → bấm *Giao dịch trùng* | "Chủ quán có thể hỏi bằng tiếng Việt, không cần biết Excel." |
+| 2:15–2:30 | Báo cáo → Tải Excel | "Xuất báo cáo 4 sheet để lưu sổ hoặc gửi kế toán." |
+
+Mẹo quay: dùng chế độ trình duyệt tiếng Việt để số tiền hiện dấu chấm, phóng to trang 110%, và tắt các tab khác.

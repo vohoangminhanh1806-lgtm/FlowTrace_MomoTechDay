@@ -1,0 +1,114 @@
+"""Trang Đối soát: bảng kết quả, bộ lọc theo trạng thái, chi tiết từng giao dịch."""
+import pandas as pd
+import streamlit as st
+
+from engine import STATUS
+from ui import fmt, state
+
+st.title("🔁 Đối soát đơn hàng – giao dịch")
+if state.need_data():
+    st.stop()
+res = state.get_results()
+if res is None:
+    st.stop()
+
+recon, anom = res["recon"], res["anomalies"]
+counts = recon["status"].value_counts()
+
+# ---------------------------------------------------------------- bộ lọc
+codes = [k for k in STATUS if k in counts.index]
+f1, f2, f3 = st.columns([2.2, 1.4, 1])
+with f1:
+    chosen = st.multiselect("Trạng thái", codes, default=codes,
+                            format_func=lambda k: f"{STATUS[k]} ({counts.get(k, 0)})")
+with f2:
+    q = st.text_input("Tìm mã đơn / mã GD / lý do", placeholder="VD: DH1023")
+with f3:
+    only_problem = st.toggle("Chỉ xem cần xử lý", value=False)
+
+view = recon[recon["status"].isin(chosen)]
+if only_problem:
+    view = view[view["status"] != "KHOP"]
+if q.strip():
+    s = q.strip().lower()
+    mask = (view["order_id"].fillna("").str.lower().str.contains(s, regex=False)
+            | view["txn_id"].fillna("").str.lower().str.contains(s, regex=False)
+            | view["reason"].str.lower().str.contains(s, regex=False))
+    view = view[mask]
+
+st.caption(f"Hiển thị {len(view)}/{len(recon)} kết quả. Bấm vào một dòng để xem chi tiết.")
+
+table = view.assign(status_label=view["status"].map(STATUS),
+                    order_id=view["order_id"].fillna("—"), txn_id=view["txn_id"].fillna("—"))[
+    ["record_id", "status_label", "order_id", "txn_id", "order_amount", "txn_amount", "amount_diff",
+     "order_time", "txn_time", "match_score", "reason"]]
+event = st.dataframe(
+    table, width="stretch", hide_index=True, height=420,
+    on_select="rerun", selection_mode="single-row", key="recon_table",
+    column_config={
+        "record_id": None,
+        "status_label": "Trạng thái",
+        "order_id": "Mã đơn",
+        "txn_id": "Mã GD",
+        "order_amount": st.column_config.NumberColumn("Tiền đơn (đ)", format="localized"),
+        "txn_amount": st.column_config.NumberColumn("Tiền nhận (đ)", format="localized"),
+        "amount_diff": st.column_config.NumberColumn("Chênh lệch (đ)", format="localized"),
+        "order_time": st.column_config.DatetimeColumn("Giờ đặt", format="DD/MM HH:mm"),
+        "txn_time": st.column_config.DatetimeColumn("Giờ nhận tiền", format="DD/MM HH:mm"),
+        "match_score": st.column_config.ProgressColumn("Độ tin cậy", min_value=0, max_value=100, format="%d"),
+        "reason": st.column_config.TextColumn("Lý do", width="large"),
+    })
+
+# ---------------------------------------------------------------- chi tiết
+rows = event.selection.rows if event and event.selection else []
+if not rows:
+    st.info("👆 Chọn một dòng trong bảng để xem chi tiết đơn hàng và giao dịch.")
+    st.stop()
+
+r = view.iloc[rows[0]]
+st.divider()
+st.markdown(f"### Chi tiết &nbsp; {fmt.badge(r.status)}", unsafe_allow_html=True)
+st.markdown(f"**Lý do:** {r.reason}")
+st.progress(int(r.match_score) / 100, text=f"Độ tin cậy ghép cặp: {r.match_score:.0f}/100")
+
+orders, txns = res["orders"], res["txns"]
+cA, cB = st.columns(2)
+with cA:
+    st.markdown("#### 🧾 Đơn hàng")
+    if r.order_id:
+        o = orders[orders.order_id == r.order_id].iloc[0]
+        st.markdown(f"""<div class="ft-card">
+<b>Mã đơn:</b> {o.order_id}<br><b>Thời gian đặt:</b> {fmt.dt(o.order_time)}<br>
+<b>Số tiền:</b> {fmt.vnd(o.amount)}<br><b>Khách hàng:</b> {o.get('customer', '—')}</div>""", unsafe_allow_html=True)
+    else:
+        st.warning("Không có đơn hàng tương ứng.")
+with cB:
+    st.markdown("#### 💸 Giao dịch")
+    if r.txn_id:
+        t = txns[txns.txn_id == r.txn_id].iloc[0]
+        st.markdown(f"""<div class="ft-card">
+<b>Mã GD:</b> {t.txn_id}<br><b>Thời gian:</b> {fmt.dt(t.txn_time)}<br>
+<b>Số tiền:</b> {fmt.vnd(t.amount)}<br><b>Nội dung CK:</b> “{t.content}”<br>
+<b>Người chuyển:</b> {t.get('sender', '—')}</div>""", unsafe_allow_html=True)
+    else:
+        st.warning("Chưa nhận được giao dịch nào cho đơn này.")
+
+m1, m2 = st.columns(2)
+m1.metric("Chênh lệch tiền", fmt.signed_vnd(r.amount_diff))
+m2.metric("Thời gian từ lúc đặt đến lúc nhận tiền",
+          "—" if pd.isna(r.time_diff_min) else f"{r.time_diff_min:.0f} phút")
+
+if r.txn_id:
+    a = anom[anom.txn_id == r.txn_id]
+    if len(a) and a.iloc[0].is_anomaly:
+        lv, color = fmt.severity(a.iloc[0].anomaly_score)
+        st.markdown(f'<div class="ft-card" style="border-color:{color}">🧠 <b>AI cảnh báo bất thường – mức {lv}</b> '
+                    f'(điểm {a.iloc[0].anomaly_score:.2f})<br>{a.iloc[0].reasons}<br>'
+                    f'<span class="ft-muted">Đề xuất: {a.iloc[0].suggestion}</span></div>', unsafe_allow_html=True)
+
+related = recon[(recon.order_id == r.order_id) & recon.order_id.notna() & (recon.record_id != r.record_id)]
+if len(related):
+    st.markdown("**Các giao dịch khác gắn với cùng đơn:**")
+    for x in related.itertuples():
+        st.markdown(f"- {fmt.badge(x.status)} GD {x.txn_id} · {fmt.vnd(x.txn_amount)} · {fmt.dt(x.txn_time)}",
+                    unsafe_allow_html=True)
