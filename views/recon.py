@@ -2,10 +2,10 @@
 import pandas as pd
 import streamlit as st
 
-from engine import STATUS
-from ui import fmt, state
+from engine import STATUS, STATUS_COLOR
+from ui import fmt, state, theme
 
-st.title("🔁 Đối soát đơn hàng – giao dịch")
+theme.hero("🔁", "Đối soát đơn hàng – giao dịch", "Ghép từng đơn hàng với giao dịch chuyển khoản, phân loại trạng thái và giải thích lý do.")
 if state.need_data():
     st.stop()
 res = state.get_results()
@@ -36,6 +36,9 @@ if q.strip():
             | view["reason"].str.lower().str.contains(s, regex=False))
     view = view[mask]
 
+theme.kpis([{"label": STATUS[k], "value": int(counts.get(k, 0)), "icon": ic, "color": STATUS_COLOR[k]}
+            for k, ic in [("KHOP", "✅"), ("SAI_TIEN", "💰"), ("THIEU_GD", "⏳"), ("TRUNG", "🔁"),
+                          ("KHONG_RO_DON", "❓"), ("CAN_KIEM_TRA", "🔍")]])
 st.caption(f"Hiển thị {len(view)}/{len(recon)} kết quả. Bấm vào một dòng để xem chi tiết.")
 
 table = view.assign(status_label=view["status"].map(STATUS),
@@ -67,14 +70,13 @@ if not rows:
 
 r = view.iloc[rows[0]]
 st.divider()
-st.markdown(f"### Chi tiết &nbsp; {fmt.badge(r.status)}", unsafe_allow_html=True)
+st.markdown(f'<div class="ft-section">Chi tiết &nbsp; {fmt.badge(r.status)}</div>', unsafe_allow_html=True)
 st.markdown(f"**Lý do:** {r.reason}")
-st.progress(int(r.match_score) / 100, text=f"Độ tin cậy ghép cặp: {r.match_score:.0f}/100")
 
 orders, txns = res["orders"], res["txns"]
 cA, cB = st.columns(2)
 with cA:
-    st.markdown("#### 🧾 Đơn hàng")
+    theme.section("🧾 Đơn hàng")
     if r.order_id:
         o = orders[orders.order_id == r.order_id].iloc[0]
         st.markdown(f"""<div class="ft-card">
@@ -83,7 +85,7 @@ with cA:
     else:
         st.warning("Không có đơn hàng tương ứng.")
 with cB:
-    st.markdown("#### 💸 Giao dịch")
+    theme.section("💸 Giao dịch")
     if r.txn_id:
         t = txns[txns.txn_id == r.txn_id].iloc[0]
         st.markdown(f"""<div class="ft-card">
@@ -93,10 +95,13 @@ with cB:
     else:
         st.warning("Chưa nhận được giao dịch nào cho đơn này.")
 
-m1, m2 = st.columns(2)
-m1.metric("Chênh lệch tiền", fmt.signed_vnd(r.amount_diff))
-m2.metric("Thời gian từ lúc đặt đến lúc nhận tiền",
-          "—" if pd.isna(r.time_diff_min) else f"{r.time_diff_min:.0f} phút")
+diff_color = "#10B981" if pd.isna(r.amount_diff) or r.amount_diff == 0 else "#EF4444"
+theme.kpis([
+    {"label": "Chênh lệch tiền", "value": fmt.signed_vnd(r.amount_diff), "icon": "⚖️", "color": diff_color},
+    {"label": "Từ lúc đặt đến lúc nhận tiền", "icon": "⏱️", "color": "#0EA5E9",
+     "value": "—" if pd.isna(r.time_diff_min) else f"{r.time_diff_min:.0f} phút"},
+    {"label": "Độ tin cậy ghép cặp", "value": f"{r.match_score:.0f}/100", "icon": "🎯", "color": "#6D28D9"},
+])
 
 if r.txn_id:
     a = anom[anom.txn_id == r.txn_id]

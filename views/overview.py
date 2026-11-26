@@ -1,12 +1,14 @@
 """Trang Tổng quan: chỉ số chính, biểu đồ trạng thái, dòng tiền theo giờ, cảnh báo nổi bật."""
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 from engine import STATUS, STATUS_COLOR
-from ui import fmt, state
+from ui import fmt, state, theme
 
-st.title("📊 Tổng quan đối soát")
+theme.hero("📊", "Tổng quan đối soát",
+           "Bức tranh toàn cảnh: bao nhiêu đơn đã nhận đủ tiền, bao nhiêu cần xử lý và AI đang cảnh báo điều gì.")
 if state.need_data():
     st.stop()
 res = state.get_results()
@@ -21,51 +23,73 @@ n_anom = int(anom["is_anomaly"].sum())
 diff_abs = recon.loc[recon.status == "SAI_TIEN", "amount_diff"].abs().sum()
 unpaid = recon.loc[recon.status == "THIEU_GD", "order_amount"].sum()
 
-c = st.columns(6)
-c[0].metric("Đơn hàng", f"{len(orders)}")
-c[1].metric("Giao dịch", f"{len(txns)}")
-c[2].metric("Khớp", f"{n_ok}", fmt.pct(n_ok, len(orders)) + " số đơn", delta_color="off", delta_arrow="off")
-c[3].metric("Cần xử lý", f"{n_problem}")
-c[4].metric("Cảnh báo AI", f"{n_anom}")
-c[5].metric("Tiền chưa thu", fmt.vnd(unpaid), f"Lệch {fmt.vnd(diff_abs)}", delta_color="off", delta_arrow="off")
+theme.kpis([
+    {"label": "Đơn hàng", "value": len(orders), "icon": "🧾", "color": "#6D28D9",
+     "sub": f"Tổng {fmt.vnd(orders['amount'].sum())}"},
+    {"label": "Giao dịch", "value": len(txns), "icon": "💸", "color": "#0EA5E9",
+     "sub": f"Đã nhận {fmt.vnd(txns['amount'].sum())}"},
+    {"label": "Khớp hoàn toàn", "value": n_ok, "icon": "✅", "color": "#10B981",
+     "sub": f"{fmt.pct(n_ok, len(orders))} số đơn"},
+    {"label": "Cần xử lý", "value": n_problem, "icon": "🛠️", "color": "#F59E0B",
+     "sub": "Thiếu, sai, trùng, lạ"},
+    {"label": "Cảnh báo AI", "value": n_anom, "icon": "🧠", "color": "#EF4444",
+     "sub": "Giao dịch bất thường"},
+    {"label": "Tiền chưa thu", "value": fmt.vnd(unpaid), "icon": "⏳", "color": "#A50064",
+     "sub": f"Lệch thêm {fmt.vnd(diff_abs)}"},
+])
 
-left, right = st.columns([1, 1.4])
+left, right = st.columns([1, 1.45])
 with left:
-    st.subheader("Kết quả đối soát")
-    pie = counts.rename(index=STATUS).reset_index()
+    theme.section("Kết quả đối soát")
+    short = {**STATUS, "KHONG_RO_DON": "GD không rõ đơn", "THIEU_GD": "Chưa có GD"}  # tên ngắn cho chú thích
+    pie = counts.rename(index=short).reset_index()
     pie.columns = ["Trạng thái", "Số lượng"]
-    fig = px.pie(pie, names="Trạng thái", values="Số lượng", hole=0.55,
-                 color="Trạng thái", color_discrete_map={STATUS[k]: v for k, v in STATUS_COLOR.items()})
-    fig.update_traces(textinfo="value", sort=False)
-    fig.update_layout(margin=dict(t=10, b=10, l=10, r=10), height=320, legend=dict(orientation="v"))
+    fig = px.pie(pie, names="Trạng thái", values="Số lượng", hole=0.62,
+                 color="Trạng thái", color_discrete_map={short[k]: v for k, v in STATUS_COLOR.items()})
+    fig.update_traces(textinfo="value", sort=False, marker=dict(line=dict(color="#fff", width=3)),
+                      hovertemplate="%{label}: %{value}<extra></extra>")
+    rate = fmt.pct(n_ok, len(orders))
+    fig.add_annotation(text=f"<b style='font-size:26px'>{rate}</b><br><span style='color:#6b6170'>khớp</span>",
+                       showarrow=False, font=dict(size=14))
+    theme.style_fig(fig, 340)
+    fig.update_traces(domain=dict(x=[0, 0.5]))
+    fig.update_layout(legend=dict(orientation="v", y=0.5, yanchor="middle", x=0.53, font=dict(size=11.5)),
+                      margin=dict(t=10, b=10, l=0, r=0))
+    fig.layout.annotations[0].update(x=0.25, xref="paper")
     st.plotly_chart(fig, width="stretch")
 with right:
-    st.subheader("Tiền nhận theo giờ")
+    theme.section("Tiền nhận theo giờ")
     t = txns.dropna(subset=["txn_time"]).copy()
     t["Giờ"] = t["txn_time"].dt.floor("h")
     st_map = recon.dropna(subset=["txn_id"]).set_index("txn_id")["status"]
     t["Nhóm"] = t["txn_id"].map(lambda x: "Khớp" if st_map.get(x) == "KHOP" else "Cần xem lại")
     by_h = t.groupby(["Giờ", "Nhóm"], as_index=False)["amount"].sum()
-    fig2 = px.bar(by_h, x="Giờ", y="amount", color="Nhóm",
-                  color_discrete_map={"Khớp": "#16a34a", "Cần xem lại": "#dc2626"},
-                  labels={"amount": "Số tiền (đ)", "Giờ": ""})
-    fig2.update_layout(margin=dict(t=10, b=10, l=10, r=10), height=320, legend_title_text="", bargap=0.15)
-    fig2.update_yaxes(tickformat=",.0f")
+    fig2 = go.Figure()
+    for name, color in [("Khớp", "#10B981"), ("Cần xem lại", "#EF4444")]:
+        d = by_h[by_h["Nhóm"] == name]
+        fig2.add_bar(x=d["Giờ"], y=d["amount"], name=name, marker=dict(color=color, cornerradius=6),
+                     hovertemplate="%{x|%H:%M %d/%m}<br>%{y:,.0f} đ<extra>" + name + "</extra>")
+    theme.style_fig(fig2, 340)
+    fig2.update_layout(barmode="stack", bargap=0.25, legend=dict(orientation="h", y=1.08, x=0))
+    fig2.update_yaxes(tickformat=",.0f", title="Số tiền (đ)")
     fig2.update_xaxes(tickformat="%H:%M<br>%d/%m")
-    fig2.update_layout(separators=",.")
     st.plotly_chart(fig2, width="stretch")
 
-st.subheader("Việc cần xử lý trước")
+theme.section("Việc cần xử lý trước")
 problems = recon[recon.status != "KHOP"].copy()
 order_rank = {"SAI_TIEN": 0, "TRUNG": 1, "KHONG_RO_DON": 2, "THIEU_GD": 3, "CAN_KIEM_TRA": 4}
 problems["_r"] = problems["status"].map(order_rank)
 problems = problems.sort_values(["_r", "record_id"]).head(8)
 if problems.empty:
     st.success("Tất cả đơn hàng đều khớp với giao dịch. 🎉")
-for p in problems.itertuples():
+cols = st.columns(2)
+for i, p in enumerate(problems.itertuples()):
     ref = " · ".join(x for x in [f"Đơn {p.order_id}" if p.order_id else "", f"GD {p.txn_id}" if p.txn_id else ""] if x)
     amount = p.txn_amount if pd.notna(p.txn_amount) else p.order_amount
-    st.markdown(f'<div class="ft-card">{fmt.badge(p.status)} &nbsp; <b>{ref}</b> · {fmt.vnd(amount)}'
-                f'<div class="ft-muted" style="margin-top:6px">{p.reason}</div></div>', unsafe_allow_html=True)
+    color = STATUS_COLOR.get(p.status, "#64748b")
+    cols[i % 2].markdown(
+        f'<div class="ft-card" style="border-left:5px solid {color}">{fmt.badge(p.status)} &nbsp; '
+        f'<b>{ref}</b> · {fmt.vnd(amount)}<div class="ft-muted" style="margin-top:6px">{p.reason}</div></div>',
+        unsafe_allow_html=True)
 if n_problem > 8:
-    st.page_link("views/recon.py", label=f"Xem tất cả {n_problem} trường hợp ở trang Đối soát →")
+    st.page_link("views/recon.py", label=f"Xem tất cả {n_problem} trường hợp ở trang Đối soát →", icon="🔁")

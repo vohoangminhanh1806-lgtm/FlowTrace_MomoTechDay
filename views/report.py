@@ -7,9 +7,9 @@ import streamlit as st
 from openpyxl.styles import Font
 
 from engine import STATUS
-from ui import fmt, state
+from ui import fmt, state, theme
 
-st.title("📄 Báo cáo đối soát")
+theme.hero("📄", "Báo cáo đối soát", "Tóm tắt kết quả và xuất file Excel / CSV để lưu sổ hoặc gửi kế toán.")
 if state.need_data():
     st.stop()
 res = state.get_results()
@@ -37,6 +37,13 @@ summary = pd.DataFrame([
 ], columns=["Chỉ tiêu", "Giá trị"])
 summary["Giá trị"] = summary["Giá trị"].astype(str)
 
+theme.kpis([
+    {"label": "Đơn hàng", "value": len(orders), "icon": "🧾", "color": "#6D28D9"},
+    {"label": "Khớp", "value": int(counts.get("KHOP", 0)), "icon": "✅", "color": "#10B981"},
+    {"label": "Cần xử lý", "value": int(len(recon) - counts.get("KHOP", 0)), "icon": "🛠️", "color": "#F59E0B"},
+    {"label": "Cảnh báo AI", "value": int(anom["is_anomaly"].sum()), "icon": "🧠", "color": "#EF4444"},
+])
+theme.section("Bảng tóm tắt")
 st.dataframe(summary, width="stretch", hide_index=True)
 
 # ---------------------------------------------------------------- bảng xuất (tiêu đề tiếng Việt)
@@ -70,6 +77,7 @@ def to_excel() -> bytes:
 
 
 stamp = datetime.now().strftime("%Y%m%d_%H%M")
+theme.section("Tải báo cáo")
 c1, c2, c3 = st.columns(3)
 c1.download_button("⬇️ Tải báo cáo Excel (đầy đủ)", to_excel(), f"FlowTrace_bao_cao_{stamp}.xlsx",
                    type="primary", width="stretch")

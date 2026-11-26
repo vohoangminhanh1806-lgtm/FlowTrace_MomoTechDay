@@ -4,9 +4,9 @@ import plotly.express as px
 import streamlit as st
 
 import engine
-from ui import fmt, state
+from ui import fmt, state, theme
 
-st.title("🧠 AI Analysis")
+theme.hero("🧠", "AI Analysis", "AI chấm điểm mức độ bất thường của từng giao dịch, giải thích lý do và trả lời câu hỏi của chủ cửa hàng.")
 if state.need_data():
     st.stop()
 res = state.get_results()
@@ -27,26 +27,28 @@ with tab_alert:
     flagged = data[data["anomaly_score"] >= thr].sort_values("anomaly_score", ascending=False)
 
     levels = flagged["anomaly_score"].map(lambda s: fmt.severity(s)[0]).value_counts()
-    m = st.columns(4)
-    m[0].metric("Giao dịch được chấm điểm", len(data))
-    m[1].metric("Mức cao", int(levels.get("Cao", 0)))
-    m[2].metric("Mức trung bình", int(levels.get("Trung bình", 0)))
-    m[3].metric("Mức thấp", int(levels.get("Thấp", 0)))
+    theme.kpis([
+        {"label": "Giao dịch được chấm điểm", "value": len(data), "icon": "🧮", "color": "#6D28D9"},
+        {"label": "Mức cao", "value": int(levels.get("Cao", 0)), "icon": "🚨", "color": "#EF4444"},
+        {"label": "Mức trung bình", "value": int(levels.get("Trung bình", 0)), "icon": "⚠️", "color": "#F59E0B"},
+        {"label": "Mức thấp", "value": int(levels.get("Thấp", 0)), "icon": "🔎", "color": "#64748B"},
+    ])
 
     plot = data.dropna(subset=["txn_time"]).assign(
         Nhóm=lambda d: d["anomaly_score"].map(lambda s: "Bị cảnh báo" if s >= thr else "Bình thường"))
     fig = px.scatter(plot, x="txn_time", y="amount", color="Nhóm", size=plot["anomaly_score"].clip(lower=0.05),
                      size_max=22, hover_data={"txn_id": True, "content": True, "reasons": True, "anomaly_score": ":.2f", "Nhóm": False},
-                     color_discrete_map={"Bị cảnh báo": "#dc2626", "Bình thường": "#94a3b8"},
+                     color_discrete_map={"Bị cảnh báo": "#EF4444", "Bình thường": "#C4B5FD"},
                      labels={"txn_time": "Thời gian", "amount": "Số tiền (đ)", "content": "Nội dung",
                              "reasons": "Lý do", "anomaly_score": "Điểm", "txn_id": "Mã GD"})
-    fig.update_layout(height=330, margin=dict(t=10, b=10, l=10, r=10), legend_title_text="")
+    theme.style_fig(fig, 340)
+    fig.update_traces(marker=dict(line=dict(color="#fff", width=1), opacity=0.9))
     fig.update_yaxes(tickformat=",.0f")
     fig.update_xaxes(tickformat="%H:%M<br>%d/%m")
     fig.update_layout(separators=",.")
     st.plotly_chart(fig, width="stretch")
 
-    st.subheader(f"{len(flagged)} giao dịch cần kiểm tra")
+    theme.section(f"{len(flagged)} giao dịch cần kiểm tra")
     if flagged.empty:
         st.success("Không có giao dịch nào vượt ngưỡng.")
     for x in flagged.itertuples():

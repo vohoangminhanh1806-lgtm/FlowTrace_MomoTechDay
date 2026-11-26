@@ -5,18 +5,11 @@ Chạy:  streamlit run app.py
 import streamlit as st
 
 import engine
-from ui import state
+from ui import state, theme
 
 st.set_page_config(page_title="MoMo FlowTrace AI", page_icon="🔎", layout="wide")
 
-st.markdown("""
-<style>
-  [data-testid="stMetricValue"] {font-size: 1.7rem;}
-  .ft-card {border:1px solid #eee; border-radius:12px; padding:14px 16px; background:#fff; margin-bottom:10px}
-  .ft-muted {color:#6b7280; font-size:0.9rem}
-  .ft-source {border-radius:10px; padding:8px 12px; font-size:0.88rem; margin-bottom:8px}
-</style>
-""", unsafe_allow_html=True)
+theme.inject()
 
 pages = [
     st.Page("views/overview.py", title="Tổng quan", icon="📊", default=True),
@@ -28,21 +21,22 @@ pages = [
 nav = st.navigation(pages)
 
 with st.sidebar:
-    st.markdown("### 🔎 MoMo FlowTrace AI")
-    st.caption("Đối soát đơn hàng – giao dịch, phát hiện sai lệch và giải thích bằng AI")
+    st.markdown('<div class="ft-brand"><div class="logo">🔎</div><div class="name">MoMo FlowTrace AI</div>'
+                '<div class="tag">Đối soát thông minh cho cửa hàng nhỏ</div></div>', unsafe_allow_html=True)
     # Minh bạch nguồn dữ liệu (tiêu chí chấm "Tính minh bạch")
     src = st.session_state.get("source")
     if src == "sample":
-        st.markdown('<div class="ft-source" style="background:#fff7ed;border:1px solid #fed7aa">'
+        st.markdown('<div class="ft-source" style="background:rgba(251,191,36,.16);border:1px solid rgba(251,191,36,.5)">'
                     '🧪 <b>Dữ liệu mẫu (mô phỏng)</b><br>Không phải giao dịch thật.</div>', unsafe_allow_html=True)
     elif src == "upload":
         o, t = st.session_state.get("file_names", ("", ""))
-        st.markdown('<div class="ft-source" style="background:#eff6ff;border:1px solid #bfdbfe">'
+        st.markdown('<div class="ft-source" style="background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.5)">'
                     f'📤 <b>Dữ liệu người dùng tải lên</b><br>Đơn hàng: {o}<br>Giao dịch: {t}</div>',
                     unsafe_allow_html=True)
     else:
-        st.markdown('<div class="ft-source" style="background:#f3f4f6">Chưa có dữ liệu</div>', unsafe_allow_html=True)
-    if state.has_data() and st.button("Xóa dữ liệu, làm lại", width="stretch"):
+        st.markdown('<div class="ft-source" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2)">'
+                    '📭 Chưa có dữ liệu</div>', unsafe_allow_html=True)
+    if state.has_data() and st.button("↺ Xóa dữ liệu, làm lại", width="stretch"):
         state.clear_data()
         st.rerun()
     if engine.ENGINE_NAME != "core":
