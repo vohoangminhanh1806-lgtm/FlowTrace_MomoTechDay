@@ -1,5 +1,6 @@
 """Trang Dữ liệu: tải 2 file (đơn hàng + giao dịch) hoặc dùng dữ liệu mẫu, xem trước dữ liệu."""
 import io
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -10,6 +11,9 @@ from ui import state, theme
 theme.hero("📁", "Dữ liệu đầu vào",
            "Tải lên file đơn hàng và file giao dịch (Excel hoặc CSV). Hệ thống tự nhận diện tên cột tiếng Việt hoặc tiếng Anh.",
            "Bước 1 / 3 · Tải dữ liệu → Đối soát → Báo cáo")
+
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
 def sample_bytes(kind: str, fmt: str) -> bytes:
@@ -26,12 +30,12 @@ def sample_bytes(kind: str, fmt: str) -> bytes:
 c1, c2 = st.columns(2)
 with c1:
     theme.section("① File đơn hàng")
-    f_orders = st.file_uploader("Đơn hàng", type=["csv", "xlsx", "xls"], key="up_orders",
+    f_orders = st.file_uploader("Đơn hàng", type=["csv", "xlsx", "xlsm"], key="up_orders",
                                 label_visibility="collapsed")
     st.caption("Cột cần có: **Mã đơn**, **Thời gian đặt**, **Số tiền** (tùy chọn: Khách hàng, Ghi chú)")
 with c2:
     theme.section("② File giao dịch")
-    f_txns = st.file_uploader("Giao dịch", type=["csv", "xlsx", "xls"], key="up_txns",
+    f_txns = st.file_uploader("Giao dịch", type=["csv", "xlsx", "xlsm"], key="up_txns",
                               label_visibility="collapsed")
     st.caption("Cột cần có: **Mã GD**, **Thời gian**, **Số tiền**, **Nội dung CK** (tùy chọn: Người chuyển)")
 
@@ -64,6 +68,12 @@ with st.expander("Tải file mẫu để xem định dạng / thử tải lên")
     d2.download_button("Giao dịch (.xlsx)", sample_bytes("txns", "xlsx"), "giao_dich_mau.xlsx")
     d3.download_button("Đơn hàng (.csv)", sample_bytes("orders", "csv"), "don_hang_mau.csv", mime="text/csv")
     d4.download_button("Giao dịch (.csv)", sample_bytes("txns", "csv"), "giao_dich_mau.csv", mime="text/csv")
+    st.write("**Bộ mẫu nhỏ của nhóm** (10 đơn – có 1 đơn sai tiền, 1 giao dịch trùng, 1 giao dịch lạ):")
+    e1, e2, _, _ = st.columns(4)
+    e1.download_button("sample_orders.csv", (DATA_DIR / "sample_orders.csv").read_bytes(),
+                       "sample_orders.csv", mime="text/csv")
+    e2.download_button("sample_transactions.csv", (DATA_DIR / "sample_transactions.csv").read_bytes(),
+                       "sample_transactions.csv", mime="text/csv")
 
 st.divider()
 

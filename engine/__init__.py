@@ -1,8 +1,8 @@
 """HỢP ĐỒNG GIỮA NGƯỜI 1 (Python/AI) VÀ NGƯỜI 2 (Web/UI).
 
 Giao diện CHỈ gọi các hàm/hằng số dưới đây. Người 1 viết code thật trong `engine/core.py`
-với đúng tên hàm, tham số và cột trả về như mô tả. Khi có `engine/core.py`, ứng dụng tự dùng
-bản đó; chưa có thì dùng bản tạm `engine/_tam_thoi.py` để giao diện vẫn chạy được.
+với đúng tên hàm, tham số và cột trả về như mô tả. Hàm nào đã có trong `engine/core.py` thì
+ứng dụng dùng bản đó; hàm nào chưa có thì tạm lấy từ `engine/_tam_thoi.py`.
 
 ────────────────────────────────────────────────────────────────────────────
 read_table(file) -> pd.DataFrame
@@ -62,11 +62,20 @@ STATUS_COLOR = {
     "CAN_KIEM_TRA": "#0ea5e9",
 }
 
-try:  # bản thật của Người 1
-    from .core import (copilot, detect_anomalies, make_sample, normalize_orders,  # noqa: F401
-                       normalize_transactions, read_table, reconcile)
-    ENGINE_NAME = "core"
-except ImportError:  # bản tạm để giao diện chạy được
-    from ._tam_thoi import (copilot, detect_anomalies, make_sample, normalize_orders,  # noqa: F401
-                            normalize_transactions, read_table, reconcile)
-    ENGINE_NAME = "tam_thoi"
+# Lấy từng hàm từ engine/core.py (code của Người 1) nếu đã có, chưa có thì dùng bản tạm.
+from . import _tam_thoi as _fallback  # noqa: E402
+
+try:
+    from . import core as _core
+except ImportError:
+    _core = None
+
+FUNCTIONS = ("read_table", "normalize_orders", "normalize_transactions", "reconcile",
+             "detect_anomalies", "copilot", "make_sample")
+SOURCE = {}  # tên hàm → "core" | "tam_thoi"
+for _name in FUNCTIONS:
+    _fn = getattr(_core, _name, None) if _core else None
+    SOURCE[_name] = "core" if _fn else "tam_thoi"
+    globals()[_name] = _fn or getattr(_fallback, _name)
+
+ENGINE_NAME = "core" if all(v == "core" for v in SOURCE.values()) else "tam_thoi"

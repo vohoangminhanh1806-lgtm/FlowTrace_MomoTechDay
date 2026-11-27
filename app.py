@@ -39,7 +39,8 @@ with st.sidebar:
     if state.has_data() and st.button("↺ Xóa dữ liệu, làm lại", width="stretch"):
         state.clear_data()
         st.rerun()
-    if engine.ENGINE_NAME != "core":
-        st.caption("⚙️ Đang dùng thuật toán tạm (engine/_tam_thoi.py)")
+    tmp = [n for n, src in engine.SOURCE.items() if src == "tam_thoi"]
+    if tmp:
+        st.caption("⚙️ Còn dùng bản tạm cho: " + ", ".join(tmp))
 
 nav.run()

@@ -2,7 +2,7 @@
 
 Ứng dụng web giúp cửa hàng nhỏ **đối soát đơn hàng với giao dịch chuyển khoản**, phát hiện sai lệch (thiếu tiền, chuyển trùng, sai số tiền, giao dịch lạ) và **dùng AI giải thích** các trường hợp cần kiểm tra.
 
-> Trạng thái: phần giao diện (Người 2) đã xong. Phần thuật toán đang dùng **bản tạm** (`engine/_tam_thoi.py`) cho tới khi Người 1 nộp `engine/core.py`.
+> Trạng thái: giao diện (Người 2) đã xong. Đọc file, chuẩn hóa và kiểm tra dữ liệu dùng code của Người 1. Đối soát, phát hiện bất thường và Copilot vẫn đang dùng **bản tạm** (`engine/_tam_thoi.py`), chờ Người 1 bổ sung vào `engine/core.py`.
 
 ---
 
@@ -78,15 +78,20 @@ ui/
   fmt.py                định dạng tiền, ngày, nhãn trạng thái
 engine/                 ← PHẦN CỦA NGƯỜI 1
   __init__.py           HỢP ĐỒNG hàm giữa giao diện và thuật toán (đọc kỹ)
-  _tam_thoi.py          bản tạm để giao diện chạy được
-  core.py               (Người 1 tạo) bản thật
+  data_loader.py        (Người 1) đọc CSV / Excel
+  preprocessing.py      (Người 1) chuẩn hóa tên cột, số tiền, ngày giờ
+  validation.py         (Người 1) kiểm tra dữ liệu, trả lỗi/cảnh báo
+  core.py               cầu nối: dùng 3 file trên, đổi tên cột theo hợp đồng
+  _tam_thoi.py          bản tạm cho các hàm core.py chưa có
+data/
+  sample_orders.csv, sample_transactions.csv   bộ mẫu nhỏ của nhóm (10 đơn)
 .streamlit/config.toml  màu giao diện (hồng MoMo), giới hạn upload 20 MB
 ```
 
 ## 5. Bàn giao cho Người 1 (Python/AI)
 
 1. Đọc `engine/__init__.py`: file này mô tả đủ tên hàm, tham số và **tên cột trả về** mà giao diện đang dùng.
-2. Tạo `engine/core.py` có đủ 7 hàm: `read_table`, `normalize_orders`, `normalize_transactions`, `reconcile`, `detect_anomalies`, `copilot`, `make_sample`. Khi file này tồn tại, app **tự chuyển sang dùng bản của bạn** và thanh bên sẽ không còn dòng "Đang dùng thuật toán tạm".
+2. `engine/core.py` đã có `read_table`, `normalize_orders`, `normalize_transactions` (dùng code của bạn). Viết thêm vào **chính file này** 4 hàm còn lại: `reconcile`, `detect_anomalies`, `copilot`, `make_sample`. Hàm nào có trong `core.py` thì app tự dùng bản của bạn; thanh bên trái ghi rõ hàm nào còn dùng bản tạm.
 3. Trạng thái đối soát phải dùng đúng 6 mã: `KHOP`, `SAI_TIEN`, `THIEU_GD`, `TRUNG`, `KHONG_RO_DON`, `CAN_KIEM_TRA`.
 4. Nếu cần thư viện mới (`rapidfuzz`, `scikit-learn`...), thêm vào `requirements.txt`.
 5. Muốn biết code của bạn đã khớp với giao diện chưa, chạy `streamlit run app.py` rồi mở lần lượt 5 trang. Nếu hàm trả sai cột, trang sẽ hiện thông báo lỗi đỏ ghi rõ tên lỗi.
