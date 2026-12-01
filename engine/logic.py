@@ -658,7 +658,7 @@ def _copilot_review_summary(data: dict) -> str:
         f"({classified_count} mã giao dịch duy nhất).{missing_note}\n"
         "Phân loại theo trạng thái (mỗi txn_id chỉ tính một lần):\n"
         + "\n".join(breakdown)
-        +         f"\nĐơn THIEU_GD: {len(missing_orders)} đơn; tổng giá trị "
+        +         f"\n\nĐơn THIEU_GD: {len(missing_orders)} đơn; tổng giá trị "
         + (
             f"{_vnd(missing_total)} "
             if {"order_id", "order_amount"}.issubset(recon.columns)
