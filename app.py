@@ -5,7 +5,6 @@ Chạy:  streamlit run app.py
 import streamlit as st
 from html import escape
 
-import engine
 from ui import state, theme
 
 st.set_page_config(page_title="MoMo FlowTrace AI", page_icon="🔎", layout="wide")
@@ -46,8 +45,5 @@ with st.sidebar:
     if state.has_data() and st.button("↺ Xóa dữ liệu, làm lại", width="stretch"):
         state.clear_data()
         st.rerun()
-    tmp = [n for n, src in engine.SOURCE.items() if src == "tam_thoi"]
-    if tmp:
-        st.caption("⚙️ Còn dùng bản tạm cho: " + ", ".join(tmp))
 
 nav.run()

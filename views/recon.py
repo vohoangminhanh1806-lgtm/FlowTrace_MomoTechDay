@@ -56,8 +56,22 @@ theme.kpis([{"label": STATUS[k], "value": int(counts.get(k, 0)), "icon": ic, "co
 st.caption(f"Hiển thị {len(view)}/{len(recon)} kết quả. Bấm vào một dòng để xem chi tiết.")
 st.caption("Mỗi dòng là một kết quả đối soát; giao dịch TRUNG có thể xuất hiện ở nhiều dòng để thể hiện các tham chiếu cần rà soát.")
 
+def _money_txt(x):  # ô trống hiện "—" thay vì "None"
+    return "—" if pd.isna(x) else f"{x:,.0f}".replace(",", ".")
+
+
+def _time_txt(x):
+    return "—" if pd.isna(x) else pd.Timestamp(x).strftime("%d/%m %H:%M")
+
+
 table = view.assign(status_label=view["status"].map(STATUS),
-                    order_id=view["order_id"].fillna("—"), txn_id=view["txn_id"].fillna("—"))[
+                    order_id=view["order_id"].fillna("—"), txn_id=view["txn_id"].fillna("—"),
+                    order_amount=view["order_amount"].map(_money_txt),
+                    txn_amount=view["txn_amount"].map(_money_txt),
+                    amount_diff=view["amount_diff"].map(
+                        lambda x: "—" if pd.isna(x) else ("+" if x > 0 else "") + _money_txt(x)),
+                    order_time=view["order_time"].map(_time_txt),
+                    txn_time=view["txn_time"].map(_time_txt))[
     ["record_id", "status_label", "order_id", "txn_id", "order_amount", "txn_amount", "amount_diff",
      "order_time", "txn_time", "match_score", "reason"]]
 event = st.dataframe(
@@ -68,11 +82,11 @@ event = st.dataframe(
         "status_label": "Trạng thái",
         "order_id": "Mã đơn",
         "txn_id": "Mã GD",
-        "order_amount": st.column_config.NumberColumn("Tiền đơn (đ)", format="localized"),
-        "txn_amount": st.column_config.NumberColumn("Tiền nhận (đ)", format="localized"),
-        "amount_diff": st.column_config.NumberColumn("Chênh lệch (đ)", format="localized"),
-        "order_time": st.column_config.DatetimeColumn("Giờ đặt", format="DD/MM HH:mm"),
-        "txn_time": st.column_config.DatetimeColumn("Giờ nhận tiền", format="DD/MM HH:mm"),
+        "order_amount": st.column_config.TextColumn("Tiền đơn (đ)", alignment="right"),
+        "txn_amount": st.column_config.TextColumn("Tiền nhận (đ)", alignment="right"),
+        "amount_diff": st.column_config.TextColumn("Chênh lệch (đ)", alignment="right"),
+        "order_time": st.column_config.TextColumn("Giờ đặt"),
+        "txn_time": st.column_config.TextColumn("Giờ nhận tiền"),
         "match_score": st.column_config.ProgressColumn("Độ tin cậy", min_value=0, max_value=100, format="%d"),
         "reason": st.column_config.TextColumn("Lý do", width="large"),
     })

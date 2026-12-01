@@ -6,8 +6,7 @@ Dùng 3 module của Người 1:
   validation.validate_*        → kiểm tra dữ liệu, trả lỗi/cảnh báo
 
 rồi đổi tên cột về đúng "hợp đồng" trong engine/__init__.py để giao diện dùng được.
-Các hàm chưa có ở đây (reconcile, detect_anomalies, copilot, make_sample) giao diện
-tạm lấy từ engine/_tam_thoi.py — Người 1 viết thêm vào file này khi xong.
+Đối soát, chấm điểm cảnh báo, Copilot và dữ liệu mô phỏng lấy từ engine/logic.py.
 """
 import warnings
 
@@ -15,6 +14,7 @@ import pandas as pd
 
 from . import preprocessing, validation
 from .data_loader import read_data_file
+from .logic import copilot, detect_anomalies, make_sample, reconcile  # noqa: F401
 
 # Tên cột (sau khi preprocessing chuẩn hóa: chữ thường, không dấu, gạch dưới) mà
 # preprocessing.py chưa nhận ra → đổi thêm về tên chuẩn của Người 1.

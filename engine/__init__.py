@@ -2,7 +2,7 @@
 
 Giao diện CHỈ gọi các hàm/hằng số dưới đây. Người 1 viết code thật trong `engine/core.py`
 với đúng tên hàm, tham số và cột trả về như mô tả. Hàm nào đã có trong `engine/core.py` thì
-ứng dụng dùng bản đó; hàm nào chưa có thì tạm lấy từ `engine/_tam_thoi.py`.
+ứng dụng dùng bản đó; hàm nào chưa có thì lấy từ `engine/logic.py`.
 
 ────────────────────────────────────────────────────────────────────────────
 read_table(file) -> pd.DataFrame
@@ -62,8 +62,8 @@ STATUS_COLOR = {
     "CAN_KIEM_TRA": "#0ea5e9",
 }
 
-# Lấy từng hàm từ engine/core.py (code của Người 1) nếu đã có, chưa có thì dùng bản tạm.
-from . import _tam_thoi as _fallback  # noqa: E402
+# Lấy từng hàm từ engine/core.py nếu đã có, chưa có thì lấy từ engine/logic.py.
+from . import logic as _fallback  # noqa: E402
 
 try:
     from . import core as _core
@@ -72,10 +72,10 @@ except ImportError:
 
 FUNCTIONS = ("read_table", "normalize_orders", "normalize_transactions", "reconcile",
              "detect_anomalies", "copilot", "make_sample")
-SOURCE = {}  # tên hàm → "core" | "tam_thoi"
+SOURCE = {}  # tên hàm → "core" | "logic"
 for _name in FUNCTIONS:
     _fn = getattr(_core, _name, None) if _core else None
-    SOURCE[_name] = "core" if _fn else "tam_thoi"
+    SOURCE[_name] = "core" if _fn else "logic"
     globals()[_name] = _fn or getattr(_fallback, _name)
 
-ENGINE_NAME = "core" if all(v == "core" for v in SOURCE.values()) else "tam_thoi"
+ENGINE_NAME = "core" if all(v == "core" for v in SOURCE.values()) else "logic"

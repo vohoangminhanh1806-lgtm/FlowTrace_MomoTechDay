@@ -2,7 +2,7 @@
 
 Ứng dụng web giúp cửa hàng nhỏ **đối soát đơn hàng với giao dịch chuyển khoản**, phát hiện sai lệch theo quy tắc (thiếu tiền, nghi trùng, sai số tiền, giao dịch chưa rõ đơn) và xem lý do/đề xuất kiểm tra. Copilot trả lời dựa trên dữ liệu đang tải; điểm bất thường không phải xác suất gian lận.
 
-> Trạng thái: giao diện (Người 2) đã xong. Đọc file, chuẩn hóa và kiểm tra dữ liệu dùng code của Người 1. Đối soát, phát hiện bất thường và Copilot vẫn đang dùng **bản tạm** (`engine/_tam_thoi.py`), chờ Người 1 bổ sung vào `engine/core.py`.
+> Trạng thái: hoàn chỉnh. Đọc file, chuẩn hóa, kiểm tra dữ liệu, đối soát, chấm điểm cảnh báo theo quy tắc, Copilot và xuất báo cáo đều chạy trên dữ liệu thật người dùng tải lên.
 
 ---
 
@@ -76,33 +76,40 @@ engine/                 ← PHẦN CỦA NGƯỜI 1
   data_loader.py        (Người 1) đọc CSV / Excel
   preprocessing.py      (Người 1) chuẩn hóa tên cột, số tiền, ngày giờ
   validation.py         (Người 1) kiểm tra dữ liệu, trả lỗi/cảnh báo
-  core.py               cầu nối: dùng 3 file trên, đổi tên cột theo hợp đồng
-  _tam_thoi.py          bản tạm cho các hàm core.py chưa có
+  core.py               cầu nối: dùng các file trên, đổi tên cột theo hợp đồng giao diện
+  logic.py              đối soát, chấm điểm cảnh báo theo quy tắc, Copilot, dữ liệu mô phỏng
 data/
   sample_orders.csv, sample_transactions.csv   bộ mẫu nhỏ của nhóm (10 đơn)
 .streamlit/config.toml  màu giao diện (hồng MoMo), giới hạn upload 20 MB
 ```
 
-## 5. Bàn giao cho Người 1 (Python/AI)
+## 5. Kiểm thử
 
-1. Đọc `engine/__init__.py`: file này mô tả đủ tên hàm, tham số và **tên cột trả về** mà giao diện đang dùng.
-2. `engine/core.py` đã có `read_table`, `normalize_orders`, `normalize_transactions` (dùng code của bạn). Viết thêm vào **chính file này** 4 hàm còn lại: `reconcile`, `detect_anomalies`, `copilot`, `make_sample`. Hàm nào có trong `core.py` thì app tự dùng bản của bạn; thanh bên trái ghi rõ hàm nào còn dùng bản tạm.
-3. Trạng thái đối soát phải dùng đúng 6 mã: `KHOP`, `SAI_TIEN`, `THIEU_GD`, `TRUNG`, `KHONG_RO_DON`, `CAN_KIEM_TRA`.
-4. Nếu cần thư viện mới (`rapidfuzz`, `scikit-learn`...), thêm vào `requirements.txt`.
-5. Muốn biết code của bạn đã khớp với giao diện chưa, chạy `streamlit run app.py` rồi mở lần lượt 5 trang. Nếu hàm trả sai cột, trang sẽ hiện thông báo lỗi đỏ ghi rõ tên lỗi.
+Chạy ở thư mục gốc của repo (cần cài `requirements.txt` trước):
+
+```bash
+python test_flowtrace.py    # đối soát: 6 nhóm kiểm tra trạng thái, dữ liệu thiếu/sai định dạng
+python test_demo_data.py    # bộ dữ liệu mô phỏng khớp với data/demo_expected_results.json
+python test_copilot.py      # Copilot: 9 nhóm câu hỏi, dữ liệu rỗng/thiếu cột
+python test_report.py       # báo cáo Excel: sheet, định dạng, bộ lọc, màu trạng thái
+```
+
+Muốn thêm trạng thái hoặc đổi tên cột trả về, đọc `engine/__init__.py` trước: file này quy định tên hàm và tên cột mà giao diện đang dùng. Trạng thái đối soát dùng đúng 6 mã `KHOP`, `SAI_TIEN`, `THIEU_GD`, `TRUNG`, `KHONG_RO_DON`, `CAN_KIEM_TRA`.
 
 ---
 
 ## 6. Kịch bản video demo (khoảng 2 phút 30 giây)
 
+Dùng **bộ dữ liệu mô phỏng** (8 đơn, 9 giao dịch) để số liệu trên màn hình khớp với lời thoại.
+
 | Thời gian | Màn hình | Lời thoại gợi ý |
 | --- | --- | --- |
 | 0:00–0:15 | Trang Dữ liệu | "Cuối ngày, chủ quán phải dò từng giao dịch chuyển khoản với từng đơn. FlowTrace làm việc đó trong vài giây." |
-| 0:15–0:35 | Tải 2 file mẫu → Phân tích | "Chỉ cần tải file đơn hàng và file sao kê. Hệ thống tự nhận diện cột và chuẩn hóa số tiền, ngày giờ." |
-| 0:35–1:00 | Tổng quan | "60 đơn, 50 đơn khớp. 14 trường hợp cần xử lý. 289 nghìn đồng chưa thu, lệch 20 nghìn đồng." |
-| 1:00–1:30 | Đối soát → lọc *Sai số tiền* → bấm 1 dòng | "Đơn DH1010 khách chuyển thiếu 5 nghìn. Đơn hàng và giao dịch nằm cạnh nhau, có lý do và độ tin cậy ghép cặp." |
-| 1:30–1:55 | AI Analysis → Cảnh báo | "AI chấm điểm từng giao dịch. Khoản 4,8 triệu lúc 3 giờ sáng không gắn với đơn nào bị đánh dấu mức Cao, kèm lý do và việc nên làm." |
-| 1:55–2:15 | AI Copilot → bấm *Giao dịch trùng* | "Chủ quán có thể hỏi bằng tiếng Việt, không cần biết Excel." |
-| 2:15–2:30 | Báo cáo → Tải Excel | "Xuất báo cáo 4 sheet để lưu sổ hoặc gửi kế toán." |
+| 0:15–0:35 | Bấm **Dùng dữ liệu mẫu** | "Chỉ cần tải file đơn hàng và sao kê. Hệ thống tự nhận diện cột, chuẩn hóa số tiền, ngày giờ và kiểm tra lỗi dữ liệu." |
+| 0:35–1:00 | Tổng quan | "8 đơn, 9 giao dịch. Chỉ 3 đơn khớp hoàn toàn; 7 trường hợp cần rà soát. 180 nghìn đồng chưa thấy giao dịch, lệch 25 nghìn đồng do chuyển sai tiền." |
+| 1:00–1:30 | Đối soát → bấm dòng **DH-UNDER** | "Khách chuyển thiếu 5 nghìn. Đơn và giao dịch nằm cạnh nhau, có lý do và độ tin cậy ghép cặp." Tiếp: bấm **DH-DUP** — "hai giao dịch cùng tham chiếu một đơn, hệ thống đánh dấu nghi trùng để kiểm tra sao kê." |
+| 1:30–1:55 | Phân tích & Copilot → Phân tích cảnh báo | "Mỗi giao dịch được chấm điểm cảnh báo theo quy tắc: khoản 5 triệu khác biệt lớn, khoản lúc 3 giờ sáng ngoài giờ bán — kèm lý do và việc nên làm." |
+| 1:55–2:15 | Tab AI Copilot → gõ *"Có giao dịch nào bị trùng không?"* | "Chủ quán hỏi bằng tiếng Việt; Copilot trả lời từ chính dữ liệu đã đối soát." |
+| 2:15–2:30 | Báo cáo → Tải Excel | "Xuất báo cáo 4 sheet để lưu sổ hoặc gửi kế toán. FlowTrace hỗ trợ rà soát, không thay thế xác nhận của ngân hàng." |
 
-Mẹo quay: dùng chế độ trình duyệt tiếng Việt để số tiền hiện dấu chấm, phóng to trang 110%, và tắt các tab khác.
+Mẹo quay: dùng trình duyệt tiếng Việt để số tiền hiện dấu chấm, phóng to trang 110%, tắt các tab khác. Trước khi quay, mở link app trước vài phút để app "thức dậy".

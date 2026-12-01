@@ -1,8 +1,12 @@
-"""BẢN TẠM — chỉ để giao diện (Người 2) chạy và kiểm thử được trong lúc Người 1 làm bản thật.
+"""Thuật toán nghiệp vụ của FlowTrace (dựa trên quy tắc).
 
-Người 1: tạo `engine/core.py` với đúng các hàm trong `engine/__init__.py`.
-Khi có core.py, ứng dụng tự dùng bản của bạn, file này không còn được dùng.
-Logic ở đây cố ý đơn giản (luật cứng, chưa có RapidFuzz / Isolation Forest).
+- reconcile():        ghép đơn hàng với giao dịch theo mã đơn trong nội dung chuyển khoản,
+                      ghép dự phòng theo số tiền + thời gian, phân loại 6 trạng thái kèm lý do.
+- detect_anomalies(): chấm điểm cảnh báo 0–1 cho từng giao dịch theo quy tắc, kèm lý do và đề xuất.
+- copilot():          trả lời câu hỏi tiếng Việt bằng cách truy vấn trực tiếp dữ liệu đã đối soát.
+- make_sample():      bộ dữ liệu mô phỏng có kịch bản cố ý (xem data/demo_expected_results.json).
+
+engine/core.py lấy các hàm này để cung cấp cho giao diện.
 """
 import re
 import unicodedata
@@ -854,6 +858,7 @@ def copilot(question: str, data: dict) -> str:
         for term in (
             "thieugd", "chuathanhtoan", "chuacogiaodich", "chuathay",
             "chuatim", "chuacotien", "donnaochua", "donhangnaochua",
+            "chuachuyen", "chuatra", "chuanhan", "thieugiaodich",
         )
     )
     if missing_order_question:
@@ -883,9 +888,16 @@ def copilot(question: str, data: dict) -> str:
     if total_question and review_question:
         return _copilot_review_summary(data)
 
-    if any(term in q for term in ("nghitrung", "giaodichtrung", "trunglap")):
+    # Câu hỏi tổng quan: "Tổng quan hôm nay thế nào?", "Tình hình ra sao?", "Tóm tắt giúp mình"
+    if any(term in q for term in ("tongquan", "tinhhinh", "tomtat", "baocao")):
+        return _copilot_review_summary(data)
+
+    # "bị trùng", "trùng không", "chuyển 2 lần"… (loại trừ "trung bình")
+    if any(term in q for term in ("nghitrung", "giaodichtrung", "trunglap", "hailan", "2lan")) or (
+            "trung" in q.replace("trungbinh", "")):
         return _copilot_status_answer("TRUNG", data)
-    if any(term in q for term in ("saitien", "saisotien", "lech", "tienkhongkhop")):
+    if any(term in q for term in ("saitien", "saisotien", "lech", "tienkhongkhop",
+                                  "chuyenthieu", "chuyenthua", "thieutien", "thuatien")):
         return _copilot_status_answer("SAI_TIEN", data)
     if any(term in q for term in ("cankiemtra", "canrasoat")):
         return _copilot_status_answer("CAN_KIEM_TRA", data)
@@ -902,7 +914,7 @@ def copilot(question: str, data: dict) -> str:
         return _copilot_anomaly_answer(data, q)
 
     return (
-        "Mình có thể trả lời dựa trên dữ liệu đang tải: số/liste giao dịch bất thường "
+        "Mình có thể trả lời dựa trên dữ liệu đang tải: số lượng/danh sách giao dịch bất thường "
         "(có thể hỏi hôm nay hoặc điểm cao nhất), đơn THIEU_GD, giải thích mã giao dịch, "
         "giao dịch TRUNG/SAI_TIEN và tổng tiền cần rà soát. "
         "Ví dụ: “Đơn nào chưa thấy chuyển khoản?”"
