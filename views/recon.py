@@ -1,11 +1,17 @@
 """Trang Đối soát: bảng kết quả, bộ lọc theo trạng thái, chi tiết từng giao dịch."""
+import html
+
 import pandas as pd
 import streamlit as st
 
 from engine import STATUS, STATUS_COLOR
 from ui import fmt, state, theme
 
-theme.hero("🔁", "Đối soát đơn hàng – giao dịch", "Ghép từng đơn hàng với giao dịch chuyển khoản, phân loại trạng thái và giải thích lý do.")
+theme.hero(
+    "🔁",
+    "Đối soát đơn hàng – giao dịch",
+    "Lọc theo trạng thái, xem lý do ghép và hướng rà soát cho từng kết quả.",
+)
 if state.need_data():
     st.stop()
 res = state.get_results()
@@ -14,6 +20,14 @@ if res is None:
 
 recon, anom = res["recon"], res["anomalies"]
 counts = recon["status"].value_counts()
+STATUS_ACTIONS = {
+    "KHOP": "Mã đơn và số tiền khớp trong dữ liệu đã tải; lưu chứng từ để tra cứu khi cần.",
+    "SAI_TIEN": "So sánh tiền đơn với tiền giao dịch và kiểm tra chứng từ/sao kê gốc.",
+    "THIEU_GD": "Kiểm tra kỳ sao kê, tài khoản nhận và nội dung chuyển khoản. Trạng thái này không khẳng định khách chưa thanh toán.",
+    "TRUNG": "Đối chiếu từng dòng trên sao kê trước khi kết luận; đây là nghi trùng, không khẳng định cả hai giao dịch thành công.",
+    "KHONG_RO_DON": "Đối chiếu nội dung, thời gian và chứng từ thủ công; không tự gắn giao dịch vào đơn khi thiếu căn cứ.",
+    "CAN_KIEM_TRA": "Xác minh thủ công các thông tin liên quan trước khi xác nhận trạng thái.",
+}
 
 # ---------------------------------------------------------------- bộ lọc
 codes = [k for k in STATUS if k in counts.index]
@@ -40,6 +54,7 @@ theme.kpis([{"label": STATUS[k], "value": int(counts.get(k, 0)), "icon": ic, "co
             for k, ic in [("KHOP", "✅"), ("SAI_TIEN", "💰"), ("THIEU_GD", "⏳"), ("TRUNG", "🔁"),
                           ("KHONG_RO_DON", "❓"), ("CAN_KIEM_TRA", "🔍")]])
 st.caption(f"Hiển thị {len(view)}/{len(recon)} kết quả. Bấm vào một dòng để xem chi tiết.")
+st.caption("Mỗi dòng là một kết quả đối soát; giao dịch TRUNG có thể xuất hiện ở nhiều dòng để thể hiện các tham chiếu cần rà soát.")
 
 table = view.assign(status_label=view["status"].map(STATUS),
                     order_id=view["order_id"].fillna("—"), txn_id=view["txn_id"].fillna("—"))[
@@ -72,26 +87,32 @@ r = view.iloc[rows[0]]
 st.divider()
 st.markdown(f'<div class="ft-section">Chi tiết &nbsp; {fmt.badge(r.status)}</div>', unsafe_allow_html=True)
 st.markdown(f"**Lý do:** {r.reason}")
+st.info(f"Hướng xử lý gợi ý: {STATUS_ACTIONS.get(r.status, 'Kiểm tra dữ liệu và chứng từ gốc.')}")
 
 orders, txns = res["orders"], res["txns"]
 cA, cB = st.columns(2)
 with cA:
     theme.section("🧾 Đơn hàng")
-    if r.order_id:
+    if pd.notna(r.order_id) and str(r.order_id).strip():
         o = orders[orders.order_id == r.order_id].iloc[0]
+        customer = o.get("customer", "—")
+        customer = "—" if pd.isna(customer) else str(customer)
         st.markdown(f"""<div class="ft-card">
-<b>Mã đơn:</b> {o.order_id}<br><b>Thời gian đặt:</b> {fmt.dt(o.order_time)}<br>
-<b>Số tiền:</b> {fmt.vnd(o.amount)}<br><b>Khách hàng:</b> {o.get('customer', '—')}</div>""", unsafe_allow_html=True)
+<b>Mã đơn:</b> {html.escape(str(o.order_id))}<br><b>Thời gian đặt:</b> {fmt.dt(o.order_time)}<br>
+<b>Số tiền:</b> {fmt.vnd(o.amount)}<br><b>Khách hàng:</b> {html.escape(customer)}</div>""", unsafe_allow_html=True)
     else:
         st.warning("Không có đơn hàng tương ứng.")
 with cB:
     theme.section("💸 Giao dịch")
-    if r.txn_id:
+    if pd.notna(r.txn_id) and str(r.txn_id).strip():
         t = txns[txns.txn_id == r.txn_id].iloc[0]
+        content = "—" if pd.isna(t.content) else str(t.content)
+        sender = t.get("sender", "—")
+        sender = "—" if pd.isna(sender) else str(sender)
         st.markdown(f"""<div class="ft-card">
-<b>Mã GD:</b> {t.txn_id}<br><b>Thời gian:</b> {fmt.dt(t.txn_time)}<br>
-<b>Số tiền:</b> {fmt.vnd(t.amount)}<br><b>Nội dung CK:</b> “{t.content}”<br>
-<b>Người chuyển:</b> {t.get('sender', '—')}</div>""", unsafe_allow_html=True)
+<b>Mã GD:</b> {html.escape(str(t.txn_id))}<br><b>Thời gian:</b> {fmt.dt(t.txn_time)}<br>
+<b>Số tiền:</b> {fmt.vnd(t.amount)}<br><b>Nội dung CK:</b> “{html.escape(content)}”<br>
+<b>Người chuyển:</b> {html.escape(sender)}</div>""", unsafe_allow_html=True)
     else:
         st.warning("Chưa nhận được giao dịch nào cho đơn này.")
 
@@ -103,17 +124,20 @@ theme.kpis([
     {"label": "Độ tin cậy ghép cặp", "value": f"{r.match_score:.0f}/100", "icon": "🎯", "color": "#6D28D9"},
 ])
 
-if r.txn_id:
+if pd.notna(r.txn_id) and str(r.txn_id).strip():
     a = anom[anom.txn_id == r.txn_id]
     if len(a) and a.iloc[0].is_anomaly:
         lv, color = fmt.severity(a.iloc[0].anomaly_score)
-        st.markdown(f'<div class="ft-card" style="border-color:{color}">🧠 <b>AI cảnh báo bất thường – mức {lv}</b> '
-                    f'(điểm {a.iloc[0].anomaly_score:.2f})<br>{a.iloc[0].reasons}<br>'
-                    f'<span class="ft-muted">Đề xuất: {a.iloc[0].suggestion}</span></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="ft-card" style="border-color:{color}">🧭 <b>Cảnh báo theo quy tắc – mức {lv}</b> '
+                    f'(điểm {a.iloc[0].anomaly_score:.2f}, không phải xác suất gian lận)<br>'
+                    f'{html.escape(str(a.iloc[0].reasons))}<br>'
+                    f'<span class="ft-muted">Đề xuất: {html.escape(str(a.iloc[0].suggestion))}</span></div>',
+                    unsafe_allow_html=True)
 
 related = recon[(recon.order_id == r.order_id) & recon.order_id.notna() & (recon.record_id != r.record_id)]
 if len(related):
     st.markdown("**Các giao dịch khác gắn với cùng đơn:**")
     for x in related.itertuples():
-        st.markdown(f"- {fmt.badge(x.status)} GD {x.txn_id} · {fmt.vnd(x.txn_amount)} · {fmt.dt(x.txn_time)}",
+        st.markdown(f"- {fmt.badge(x.status)} GD {html.escape(str(x.txn_id))} · "
+                    f"{fmt.vnd(x.txn_amount)} · {fmt.dt(x.txn_time)}",
                     unsafe_allow_html=True)

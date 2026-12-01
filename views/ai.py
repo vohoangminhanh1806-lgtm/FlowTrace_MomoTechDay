@@ -1,4 +1,6 @@
 """Trang AI Analysis: cảnh báo bất thường kèm lý do + đề xuất, và AI Copilot hỏi đáp dữ liệu."""
+import html
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -6,7 +8,11 @@ import streamlit as st
 import engine
 from ui import fmt, state, theme
 
-theme.hero("🧠", "AI Analysis", "AI chấm điểm mức độ bất thường của từng giao dịch, giải thích lý do và trả lời câu hỏi của chủ cửa hàng.")
+theme.hero(
+    "🧠",
+    "Phân tích & Copilot",
+    "Xem cảnh báo theo quy tắc, lý do và đề xuất kiểm tra; Copilot trả lời câu hỏi dựa trên dữ liệu đang mở.",
+)
 if state.need_data():
     st.stop()
 res = state.get_results()
@@ -14,16 +20,55 @@ if res is None:
     st.stop()
 
 txns, recon, anom = res["txns"], res["recon"], res["anomalies"]
-tab_alert, tab_chat = st.tabs(["⚠️ Cảnh báo bất thường", "💬 AI Copilot"])
+tab_alert, tab_chat = st.tabs(["⚠️ Phân tích cảnh báo", "💬 AI Copilot"])
 
 # ================================================================ cảnh báo
 with tab_alert:
-    st.caption("Mô hình chấm điểm mỗi giao dịch từ 0 (bình thường) đến 1 (rất bất thường). "
-               "Kéo ngưỡng để xem nhiều hay ít cảnh báo hơn.")
-    thr = st.slider("Ngưỡng cảnh báo", 0.0, 1.0, 0.45, 0.05)
-    data = txns.merge(anom, on="txn_id", how="left")
-    st_map = recon.dropna(subset=["txn_id"]).set_index("txn_id")["status"]
-    data["recon_status"] = data["txn_id"].map(lambda x: fmt.status_label(st_map.get(x, "")))
+    st.caption(
+        "Điểm được tính theo quy tắc từ 0 đến 1, không phải xác suất gian lận. "
+        "Ngưỡng bên dưới chỉ lọc nội dung đang hiển thị."
+    )
+    duplicate_txn_ids = txns.loc[
+        txns["txn_id"].notna() & txns["txn_id"].duplicated(keep=False), "txn_id"
+    ].unique()
+    duplicate_anomaly_ids = anom.loc[
+        anom["txn_id"].notna() & anom["txn_id"].duplicated(keep=False), "txn_id"
+    ].unique()
+    if len(duplicate_txn_ids) or len(duplicate_anomaly_ids):
+        duplicated = list(duplicate_txn_ids) + list(duplicate_anomaly_ids)
+        st.error(
+            "Không thể ghép cảnh báo an toàn vì có txn_id trùng: "
+            + ", ".join(map(str, list(dict.fromkeys(duplicated))[:5]))
+        )
+        st.stop()
+
+    thr = st.slider("Ngưỡng hiển thị cảnh báo", 0.0, 1.0, 0.45, 0.05)
+    keyed_txns = txns.loc[txns["txn_id"].notna()].copy()
+    unkeyed_txns = txns.loc[txns["txn_id"].isna()].copy()
+    keyed_anomalies = anom.loc[
+        anom["txn_id"].notna(),
+        ["txn_id", "is_anomaly", "anomaly_score", "reasons", "suggestion"],
+    ].copy()
+    data = keyed_txns.merge(
+        keyed_anomalies,
+        on="txn_id",
+        how="left",
+        validate="one_to_one",
+        sort=False,
+    )
+    if not unkeyed_txns.empty:
+        for column in ("is_anomaly", "anomaly_score", "reasons", "suggestion"):
+            unkeyed_txns[column] = pd.NA
+        data = pd.concat([data, unkeyed_txns], ignore_index=True, sort=False)
+    data["is_anomaly"] = data["is_anomaly"].fillna(False).astype(bool)
+    data["anomaly_score"] = pd.to_numeric(data["anomaly_score"], errors="coerce")
+    data["reasons"] = data["reasons"].fillna("").astype(str)
+    data["suggestion"] = data["suggestion"].fillna("").astype(str)
+    matched = recon.dropna(subset=["txn_id"])
+    status_by_txn = matched.groupby("txn_id", sort=False)["status"].agg(
+        lambda statuses: statuses.iloc[0] if statuses.nunique() == 1 else "CAN_KIEM_TRA"
+    )
+    data["recon_status"] = data["txn_id"].map(status_by_txn).fillna("").map(fmt.status_label)
     flagged = data[data["anomaly_score"] >= thr].sort_values("anomaly_score", ascending=False)
 
     levels = flagged["anomaly_score"].map(lambda s: fmt.severity(s)[0]).value_counts()
@@ -53,27 +98,46 @@ with tab_alert:
         st.success("Không có giao dịch nào vượt ngưỡng.")
     for x in flagged.itertuples():
         lv, color = fmt.severity(x.anomaly_score)
-        reasons = "".join(f"<li>{r}</li>" for r in str(x.reasons).split("; ") if r)
+        reasons = "".join(
+            f"<li>{html.escape(reason)}</li>"
+            for reason in str(x.reasons).split("; ")
+            if reason
+        )
         st.markdown(f"""<div class="ft-card" style="border-left:5px solid {color}">
 <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
-<b>GD {x.txn_id} · {fmt.vnd(x.amount)} · {fmt.dt(x.txn_time)}</b>
+<b>GD {html.escape(str(x.txn_id))} · {fmt.vnd(x.amount)} · {fmt.dt(x.txn_time)}</b>
 <span style="color:{color};font-weight:700">Mức {lv} · điểm {x.anomaly_score:.2f}</span></div>
-<div class="ft-muted">Nội dung CK: “{x.content}” · Đối soát: {x.recon_status or '—'}</div>
+<div class="ft-muted">Nội dung CK: “{html.escape(str(x.content or ''))}” · Đối soát: {html.escape(str(x.recon_status or '—'))}</div>
 <ul style="margin:8px 0 4px">{reasons or '<li>Không có lý do cụ thể</li>'}</ul>
-<div>👉 <b>Đề xuất:</b> {x.suggestion or '—'}</div></div>""", unsafe_allow_html=True)
+<div>👉 <b>Đề xuất:</b> {html.escape(str(x.suggestion or '—'))}</div></div>""", unsafe_allow_html=True)
 
 # ================================================================ copilot
 with tab_chat:
-    st.caption("Hỏi bằng tiếng Việt về dữ liệu đang mở. AI chỉ trả lời dựa trên dữ liệu đã tải lên.")
+    st.caption(
+        "Hỏi bằng tiếng Việt về dữ liệu đang mở. Câu trả lời dựa trên kết quả pipeline; "
+        "các nút gợi ý thay đổi theo những trạng thái đang có."
+    )
     if "chat" not in st.session_state:
         st.session_state.chat = []
-    suggestions = {  # nhãn nút ngắn → câu hỏi đầy đủ
-        "📋 Tổng quan": "Tổng quan hôm nay thế nào?",
-        "🔁 Giao dịch trùng": "Có giao dịch nào bị trùng không?",
-        "⏳ Đơn chưa thanh toán": "Đơn nào chưa thanh toán?",
-        "💰 Chuyển sai tiền": "Đơn nào khách chuyển sai tiền?",
-        "🚨 Bất thường nhất": "Giao dịch nào bất thường nhất?",
-    }
+    status_counts = recon["status"].value_counts()
+    suggestions = {}
+    if status_counts.get("THIEU_GD", 0):
+        suggestions["⏳ Đơn thiếu giao dịch"] = "Đơn nào chưa thấy giao dịch?"
+    if status_counts.get("SAI_TIEN", 0):
+        suggestions["💰 Giao dịch sai tiền"] = "Liệt kê giao dịch sai tiền"
+    if status_counts.get("TRUNG", 0):
+        suggestions["🔁 Giao dịch nghi trùng"] = "Liệt kê giao dịch nghi trùng"
+    if anom["is_anomaly"].fillna(False).astype(bool).any():
+        suggestions["🚨 Cảnh báo bất thường"] = "Liệt kê giao dịch bất thường"
+
+    explainable_ids = txns["txn_id"].dropna().astype(str)
+    if not explainable_ids.empty:
+        suggestions[f"🔎 Giải thích {explainable_ids.iloc[0]}"] = (
+            f"Giải thích giao dịch {explainable_ids.iloc[0]}"
+        )
+    if not suggestions:
+        suggestions["🔎 Có bất thường không?"] = "Có bao nhiêu giao dịch bất thường?"
+
     cols = st.columns(len(suggestions))
     clicked = None
     for c, (label, full) in zip(cols, suggestions.items()):
@@ -84,9 +148,9 @@ with tab_chat:
         with st.chat_message(role):
             st.markdown(text)
 
-    question = st.chat_input("Ví dụ: Tổng số tiền khách chuyển thiếu là bao nhiêu?") or clicked
+    question = st.chat_input("Ví dụ: Liệt kê giao dịch sai tiền") or clicked
     if question:
-        with st.spinner("AI đang phân tích…"):
+        with st.spinner("Đang tra cứu dữ liệu và kết quả đối soát…"):
             try:
                 answer = engine.copilot(question, {"orders": res["orders"], "txns": txns,
                                                    "recon": recon, "anomalies": anom})

@@ -87,6 +87,8 @@ def normalize_column_names(df):
     rename_map = {}
 
     for standard_name, alternative_names in aliases.items():
+        if standard_name in df.columns:
+            continue
         for alternative in alternative_names:
             if alternative in df.columns:
                 rename_map[alternative] = standard_name

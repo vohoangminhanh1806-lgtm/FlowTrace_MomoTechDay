@@ -1,6 +1,6 @@
 # MoMo FlowTrace AI
 
-Ứng dụng web giúp cửa hàng nhỏ **đối soát đơn hàng với giao dịch chuyển khoản**, phát hiện sai lệch (thiếu tiền, chuyển trùng, sai số tiền, giao dịch lạ) và **dùng AI giải thích** các trường hợp cần kiểm tra.
+Ứng dụng web giúp cửa hàng nhỏ **đối soát đơn hàng với giao dịch chuyển khoản**, phát hiện sai lệch theo quy tắc (thiếu tiền, nghi trùng, sai số tiền, giao dịch chưa rõ đơn) và xem lý do/đề xuất kiểm tra. Copilot trả lời dựa trên dữ liệu đang tải; điểm bất thường không phải xác suất gian lận.
 
 > Trạng thái: giao diện (Người 2) đã xong. Đọc file, chuẩn hóa và kiểm tra dữ liệu dùng code của Người 1. Đối soát, phát hiện bất thường và Copilot vẫn đang dùng **bản tạm** (`engine/_tam_thoi.py`), chờ Người 1 bổ sung vào `engine/core.py`.
 
@@ -35,11 +35,11 @@ Nếu Người 1 dùng LLM cho Copilot: vào app → **Settings → Secrets** v�
 
 | Bước | Trang | Làm gì |
 | --- | --- | --- |
-| 1 | **Dữ liệu** | Bấm **Dùng dữ liệu mẫu**, hoặc tải 2 file của bạn (đơn hàng + giao dịch, Excel/CSV) rồi bấm **Phân tích dữ liệu đã tải**. Có thể tải file mẫu về để xem định dạng. |
-| 2 | **Tổng quan** | Xem số đơn khớp, số trường hợp cần xử lý, tiền chưa thu, biểu đồ trạng thái, dòng tiền theo giờ và danh sách việc cần xử lý trước. |
-| 3 | **Đối soát** | Lọc theo trạng thái, tìm theo mã đơn/mã GD. **Bấm vào một dòng** để xem đơn hàng và giao dịch cạnh nhau, lý do, độ tin cậy, chênh lệch. |
-| 4 | **AI Analysis** | Tab *Cảnh báo bất thường*: kéo ngưỡng, xem điểm bất thường, lý do và đề xuất kiểm tra. Tab *AI Copilot*: hỏi bằng tiếng Việt về dữ liệu. |
-| 5 | **Báo cáo** | Tải báo cáo Excel (4 sheet: Tóm tắt, Đối soát, Bất thường AI, Cần xử lý) hoặc CSV. |
+| 1 | **Dữ liệu** | Bấm **Dùng dữ liệu mẫu**, hoặc tải đúng hai file: danh sách đơn hàng và sao kê giao dịch (Excel/CSV). Kiểm tra tên file đã chọn và cột bắt buộc trước khi phân tích. |
+| 2 | **Tổng quan** | Xem số đơn khớp trên tổng số đơn, giá trị đơn chưa tìm thấy giao dịch, trạng thái và các kết quả cần rà soát. `THIEU_GD` chỉ có nghĩa là chưa tìm thấy trong dữ liệu đã tải. |
+| 3 | **Đối soát** | Lọc theo trạng thái, tìm theo mã đơn/mã GD. **Bấm vào một dòng** để xem đơn và giao dịch, lý do, chênh lệch và hướng rà soát. |
+| 4 | **Phân tích & Copilot** | Xem cảnh báo theo quy tắc, lý do và đề xuất. Copilot gợi ý câu hỏi phù hợp với trạng thái có trong dữ liệu và trả lời dựa trên pipeline hiện tại. |
+| 5 | **Báo cáo** | Tải Excel gồm 4 sheet (`Tong_quan`, `Chi_tiet_doi_soat`, `Canh_bao`, `Du_lieu_goc`) hoặc CSV đối soát/cảnh báo. |
 
 **Minh bạch dữ liệu:** thanh bên trái luôn ghi rõ đang dùng **dữ liệu mẫu (mô phỏng)** hay **dữ liệu người dùng tải lên** (kèm tên file). Báo cáo xuất ra cũng ghi nguồn dữ liệu.
 
@@ -52,14 +52,7 @@ Nếu Người 1 dùng LLM cho Copilot: vào app → **Settings → Secrets** v�
 
 Tên cột có thể viết tiếng Việt có dấu, không dấu hoặc tiếng Anh (`order_id`, `amount`...). Số tiền có thể có chữ "đ" hoặc dấu chấm, ví dụ `120.000đ`. Ngày có thể viết dạng `20/11/2026 14:05`.
 
-**Dữ liệu mẫu** mô phỏng 1 ngày bán hàng (60 đơn), có cài sẵn các lỗi:
-- 4 đơn chưa thanh toán;
-- 3 đơn chuyển thiếu hoặc thừa tiền;
-- 2 khách chuyển 2 lần;
-- 2 giao dịch nội dung không ghi mã đơn;
-- 1 giao dịch ghi mã đơn bị tách ("DH 1031");
-- 1 khoản 4,8 triệu lúc 3 giờ sáng;
-- 1 khoản "trả nợ" không liên quan.
+**Dữ liệu demo** mô phỏng một ngày bán hàng (8 đơn, 9 giao dịch): có đơn chưa tìm thấy giao dịch, chuyển thiếu/thừa, hai giao dịch nghi trùng cùng tham chiếu một đơn, giao dịch có thể ghép thủ công theo số tiền/thời gian, giao dịch không rõ đơn, số tiền khác biệt lớn và giao dịch ngoài giờ. `TRUNG` là nghi trùng theo nội dung, không khẳng định cả hai lần thanh toán thành công. Tệp CSV demo lưu sẵn có cùng cấu trúc và tình huống; hàm tạo mẫu dùng ngày hệ thống mặc định.
 
 ---
 
@@ -71,11 +64,13 @@ views/
   overview.py           Tổng quan: chỉ số, biểu đồ, việc cần xử lý
   data.py               Dữ liệu: upload 2 file, dữ liệu mẫu, xem trước, cảnh báo chất lượng
   recon.py              Đối soát: bảng kết quả, bộ lọc, chi tiết từng dòng
-  ai.py                 AI Analysis: cảnh báo bất thường + AI Copilot
-  report.py             Báo cáo: xuất Excel / CSV
+  ai.py                  Phân tích cảnh báo theo quy tắc + AI Copilot
+  report.py              Giao diện báo cáo và tải Excel / CSV
+  report_export.py       Dựng bảng, định dạng và xuất workbook Excel
 ui/
   state.py              lưu dữ liệu trong phiên, chạy pipeline (có cache)
   fmt.py                định dạng tiền, ngày, nhãn trạng thái
+  theme.py              giao diện dùng chung, hero, KPI, biểu đồ và CSS
 engine/                 ← PHẦN CỦA NGƯỜI 1
   __init__.py           HỢP ĐỒNG hàm giữa giao diện và thuật toán (đọc kỹ)
   data_loader.py        (Người 1) đọc CSV / Excel

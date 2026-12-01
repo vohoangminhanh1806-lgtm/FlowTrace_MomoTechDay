@@ -1,0 +1,70 @@
+{
+  "counts": {
+    "total_orders": 8,
+    "total_transactions": 9,
+    "matched_orders": 3,
+    "missing_orders": 1,
+    "wrong_amount_transactions": 2,
+    "duplicate_transactions": 2,
+    "unknown_order_transactions": 1,
+    "needs_review_transactions": 1
+  },
+  "examples": {
+    "matched": {
+      "order_ids": [
+        "DH-MATCH"
+      ],
+      "transaction_ids": [
+        "GD-MATCH"
+      ]
+    },
+    "missing_transaction": {
+      "order_ids": [
+        "DH-MISSING"
+      ]
+    },
+    "underpayment": {
+      "order_ids": [
+        "DH-UNDER"
+      ],
+      "transaction_ids": [
+        "GD-UNDER"
+      ]
+    },
+    "overpayment": {
+      "order_ids": [
+        "DH-OVER"
+      ],
+      "transaction_ids": [
+        "GD-OVER"
+      ]
+    },
+    "suspected_duplicate": {
+      "order_ids": [
+        "DH-DUP"
+      ],
+      "transaction_ids": [
+        "GD-DUP-1",
+        "GD-DUP-2"
+      ],
+      "note": "Suspected duplicate by reference; does not assert both payments succeeded."
+    },
+    "unknown_order": {
+      "transaction_ids": [
+        "GD-UNKNOWN"
+      ]
+    },
+    "manual_review": {
+      "order_ids": [
+        "DH-FALLBACK"
+      ],
+      "transaction_ids": [
+        "GD-FALLBACK"
+      ]
+    },
+    "anomalies": {
+      "GD-HIGH": "Số tiền 5.000.000 đ khác biệt đáng kể so với các giao dịch còn lại.",
+      "GD-NIGHT": "Giao dịch lúc 03:05, ngoài khung giờ đang dùng (06:00–23:59)."
+    }
+  }
+}

@@ -7,7 +7,7 @@ import engine
 KEYS = ("orders_raw", "txns_raw", "source", "file_names")
 
 
-@st.cache_data(show_spinner="Đang chuẩn hóa và đối soát dữ liệu…")
+@st.cache_data(show_spinner="Đang chuẩn hóa dữ liệu và đối soát giao dịch…")
 def run_pipeline(orders_raw: pd.DataFrame, txns_raw: pd.DataFrame) -> dict:
     orders, w1 = engine.normalize_orders(orders_raw)
     txns, w2 = engine.normalize_transactions(txns_raw)
@@ -51,8 +51,21 @@ def need_data():
     """Hiện hướng dẫn khi chưa có dữ liệu. Trả về True nếu trang nên dừng."""
     if has_data():
         return False
-    st.info("Chưa có dữ liệu. Vào trang **Dữ liệu** để tải file lên hoặc dùng dữ liệu mẫu.")
-    if st.button("Dùng dữ liệu mẫu ngay", type="primary"):
+    st.info("Chưa có dữ liệu đầu vào. Hãy tải lên hai file hoặc chọn bộ dữ liệu mô phỏng.")
+    st.markdown(
+        "**MOMO FLOWTRACE AI** đối chiếu đơn hàng với giao dịch chuyển khoản, "
+        "giải thích các trường hợp cần rà soát và hỗ trợ xuất báo cáo."
+    )
+    st.markdown(
+        "**Quy trình:** 1. Tải file đơn hàng và giao dịch → "
+        "2. Đối soát → 3. Xem phân tích → 4. Xuất báo cáo."
+    )
+    st.page_link(
+        "views/data.py",
+        label="Mở trang Dữ liệu để tải file",
+        icon="📁",
+    )
+    if st.button("Dùng bộ dữ liệu mô phỏng", type="primary"):
         o, t = engine.make_sample()
         set_data(o, t, "sample")
         st.rerun()

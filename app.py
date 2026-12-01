@@ -3,6 +3,7 @@
 Chạy:  streamlit run app.py
 """
 import streamlit as st
+from html import escape
 
 import engine
 from ui import state, theme
@@ -15,14 +16,19 @@ pages = [
     st.Page("views/overview.py", title="Tổng quan", icon="📊", default=True),
     st.Page("views/data.py", title="Dữ liệu", icon="📁"),
     st.Page("views/recon.py", title="Đối soát", icon="🔁"),
-    st.Page("views/ai.py", title="AI Analysis", icon="🧠"),
+    st.Page("views/ai.py", title="Phân tích & Copilot", icon="🧠"),
     st.Page("views/report.py", title="Báo cáo", icon="📄"),
 ]
 nav = st.navigation(pages)
 
 with st.sidebar:
-    st.markdown('<div class="ft-brand"><div class="logo">🔎</div><div class="name">MoMo FlowTrace AI</div>'
-                '<div class="tag">Đối soát thông minh cho cửa hàng nhỏ</div></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="ft-brand"><div class="logo">🔎</div>'
+        '<div class="name">MOMO FLOWTRACE AI</div>'
+        '<div class="tag">Đối chiếu đơn hàng và giao dịch; hỗ trợ rà soát, '
+        'không thay thế xác nhận ngân hàng.</div></div>',
+        unsafe_allow_html=True,
+    )
     # Minh bạch nguồn dữ liệu (tiêu chí chấm "Tính minh bạch")
     src = st.session_state.get("source")
     if src == "sample":
@@ -31,7 +37,8 @@ with st.sidebar:
     elif src == "upload":
         o, t = st.session_state.get("file_names", ("", ""))
         st.markdown('<div class="ft-source" style="background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.5)">'
-                    f'📤 <b>Dữ liệu người dùng tải lên</b><br>Đơn hàng: {o}<br>Giao dịch: {t}</div>',
+                    f'📤 <b>Dữ liệu người dùng tải lên</b><br>'
+                    f'Đơn hàng: {escape(str(o))}<br>Giao dịch: {escape(str(t))}</div>',
                     unsafe_allow_html=True)
     else:
         st.markdown('<div class="ft-source" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2)">'
